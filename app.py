@@ -2,8 +2,8 @@ import io
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.oxml import OxmlElement, parse_xml
-from docx.oxml.ns import nsdecls, qn
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
 from docx.shared import Inches, Pt
 import streamlit as st
 
@@ -12,10 +12,12 @@ st.set_page_config(
 )
 st.title("💊 Batch Creation Calculation Sheet")
 
+
 # Helper functions for Word formatting
 def set_cell_background(cell, fill_hex):
   shading = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
   cell._tc.get_or_add_tcPr().append(shading)
+
 
 def set_table_borders(table, color="000000", sz="4", val="single"):
   tblPr = table._tbl.tblPr
@@ -30,6 +32,7 @@ def set_table_borders(table, color="000000", sz="4", val="single"):
         </w:tblBorders>
     """)
   tblPr.append(borders)
+
 
 def generate_word_doc(data):
   doc = Document()
@@ -88,7 +91,12 @@ def generate_word_doc(data):
       ("GENERIC NAME", data["generic_name"], "", ""),
       ("BATCH NUMBER", data["batch_no"], "SHELF LIFE*", data["shelf_life"]),
       ("STRENGTH IN mg", data["strength_display"], "MFG. DATE", data["mfg_date"]),
-      ("BATCH SIZE in Kg", f"{data['total_kg']:.3f}", "EXP. DATE", data["exp_date"]),
+      (
+          "BATCH SIZE in Kg",
+          f"{data['total_kg']:.3f}",
+          "EXP. DATE",
+          data["exp_date"],
+      ),
       ("THEORETICAL VIALS", f"{data['vials']:,}", "MFG. LIC NO.", data["mfg_lic"]),
   ]
   for i, (l1, v1, l2, v2) in enumerate(prod_rows):
@@ -177,14 +185,21 @@ def generate_word_doc(data):
   set_table_borders(t_calc)
 
   left_cell = t_calc.cell(0, 0)
+  if data["is_blended"]:
+    calc_kg = data["total_kg"]
+    calc_fill = data["target_fill"]
+  else:
+    calc_kg = data["api1_kg"]
+    calc_fill = data["api1_fill"]
+
   left_text = (
       "CALCULATION FOR THEORETICAL VIALS\n\n"
       "   BATCH SIZE X 1000 X 1000\n"
       "= ----------------------------------\n"
       "           FILL WEIGHT\n\n"
-      f"   {data['api1_kg']:.3f} X 1000 X 1000\n"
+      f"   {calc_kg:.3f} X 1000 X 1000\n"
       "= ----------------------------------\n"
-      f"          {data['api1_fill']:.3f}\n\n"
+      f"          {calc_fill:.3f}\n\n"
       f"= {data['vials']:,} Vials"
   )
   left_cell.text = left_text
@@ -209,8 +224,10 @@ def generate_word_doc(data):
   p_note.paragraph_format.space_before = Pt(4)
   p_note.paragraph_format.space_after = Pt(6)
   rn = p_note.add_run(
-      "* In case of short expiry of active raw material, the product expiry date will be the expiry date of active raw material.\n"
-      "Note: For blended product Theoretical vials is decided (calculated) based on quantity of main Active Pharmaceutical Ingredient of Product."
+      "* In case of short expiry of active raw material, the product expiry date"
+      " will be the expiry date of active raw material.\n"
+      "Note: For blended product Theoretical vials is decided (calculated) based"
+      " on quantity of main Active Pharmaceutical Ingredient of Product."
   )
   rn.font.size = Pt(8)
 
@@ -261,7 +278,8 @@ def generate_word_doc(data):
   p_foot.alignment = WD_ALIGN_PARAGRAPH.CENTER
   p_foot.paragraph_format.space_before = Pt(4)
   rf = p_foot.add_run(
-      "ARISTO Laboratories Private Limited. Survey No. 375/3, Kunbar Falia, Dabhel, Daman, U.T."
+      "ARISTO Laboratories Private Limited. Survey No. 375/3, Kunbar Falia,"
+      " Dabhel, Daman, U.T."
   )
   rf.bold = True
   rf.font.size = Pt(8.5)
