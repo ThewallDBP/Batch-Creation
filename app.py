@@ -1,3 +1,4 @@
+from decimal import Decimal, ROUND_DOWN
 import io
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -11,6 +12,11 @@ st.set_page_config(
     page_title="Batch Creation Calculator", page_icon="💊", layout="centered"
 )
 st.title("💊 Batch Creation Calculation Sheet")
+
+
+# Helper function to truncate to 3 decimal places without rounding
+def truncate_3_decimals(val):
+  return float(Decimal(str(val)).quantize(Decimal("0.001"), rounding=ROUND_DOWN))
 
 
 # Helper functions for Word formatting
@@ -334,8 +340,14 @@ if product_type == "Single Product (Monocef 1 g)":
   fill_weight_mg = round((strength_mg * 1000) / potency_mcg_mg, 3)
   exact_vials = (batch_size_kg * 1000 * 1000) / fill_weight_mg
   theoretical_vials = round(exact_vials)
-  min_weight_mg = round(fill_weight_mg * (1 - (range_percent / 100)), 3)
-  max_weight_mg = round(fill_weight_mg * (1 + (range_percent / 100)), 3)
+
+  # Truncate to 3 decimal places without rounding for Min & Max fill weight range
+  min_weight_mg = truncate_3_decimals(
+      fill_weight_mg * (1 - (range_percent / 100))
+  )
+  max_weight_mg = truncate_3_decimals(
+      fill_weight_mg * (1 + (range_percent / 100))
+  )
 
   st.markdown("---")
   st.subheader("Calculation Results")
@@ -450,8 +462,10 @@ else:
   sulb_kg = round((total_vials * sulb_fill_mg) / (1000 * 1000), 3)
   total_weight_kg = round(ceft_kg + sulb_kg, 3)
   final_fill_mg = round((total_weight_kg * 1000 * 1000) / total_vials, 3)
-  min_fill_mg = round(final_fill_mg * (1 - (range_percent / 100)), 3)
-  max_fill_mg = round(final_fill_mg * (1 + (range_percent / 100)), 3)
+
+  # Truncate to 3 decimal places without rounding for Min & Max fill weight range
+  min_fill_mg = truncate_3_decimals(final_fill_mg * (1 - (range_percent / 100)))
+  max_fill_mg = truncate_3_decimals(final_fill_mg * (1 + (range_percent / 100)))
 
   st.markdown("---")
   st.subheader("Step-by-Step Calculation Results")
