@@ -132,7 +132,7 @@ def add_rm_table(doc, rm_list):
   t_rm.alignment = WD_TABLE_ALIGNMENT.CENTER
   set_table_borders(t_rm)
 
-  # Use smaller font when 4 RM columns are shown side-by-side on 1 page
+  # Smaller font when 4 RM columns are side-by-side on 1 page
   font_sz = 7.5 if len(rm_list) == 4 else 8.5
 
   rm_labels = [
@@ -544,32 +544,113 @@ else:
         f" Ceftriaxone vials ({total_vials:,}). Reduce Sulbactam Lot 1 Qty."
     )
 
-  # ---- WORD EXPORT DETAILS ----
+  # ---- WORD EXPORT DETAILS (ALL 4 RAW MATERIALS SEPARATELY) ----
   with st.expander("📄 Header & Raw Material Details for Word Sheet"):
-    h1, h2 = st.columns(2)
+    st.markdown("**Document & Product Header**")
+    h1, h2, h3 = st.columns(3)
     with h1:
       doc_date = st.text_input("Document Date", "02.12.2026")
       batch_no = st.text_input("Batch Number", "DLM260523")
+    with h2:
       mfg_date = st.text_input("Product Mfg Date", "DEC. 2026")
       exp_date = st.text_input("Product Exp Date", "NOV. 2028")
+    with h3:
       shelf_life = st.text_input("Shelf Life", "24 Months")
       mfg_lic = st.text_input("Mfg. Lic No.", "DD/217")
-    with h2:
-      c1_sap = st.text_input("Ceft Lot 1 SAP Batch", "0000525098")
+
+    st.markdown("---")
+    st.markdown("**Raw Material Details (For Word Sheet Table)**")
+
+    rm_cols = st.columns(2 + int(double_ceft) + int(double_sulb))
+    col_idx = 0
+
+    with rm_cols[col_idx]:
+      st.markdown("**RM 1: Ceftriaxone Lot 1**")
+      c1_name = st.text_input(
+          "Name (Ceft 1)", "Ceftriaxone Sod. Sterile IP", key="c1_name"
+      )
       c1_mfg = st.text_input(
-          "Ceft Lot 1 Manufacturer", "Aurobindo Pharma Limited"
+          "Manufacturer (Ceft 1)", "Aurobindo Pharma Limited", key="c1_mfg"
       )
-      s1_sap = st.text_input("Sulb Lot 1 SAP Batch", "0000549146")
+      c1_sap = st.text_input(
+          "SAP Lot No. (Ceft 1)", "0000525098", key="c1_sap"
+      )
+      c1_mdate = st.text_input(
+          "Mfg Date (Ceft 1)", "01.06.2026", key="c1_mdate"
+      )
+      c1_edate = st.text_input(
+          "Exp Date (Ceft 1)", "31.05.2029", key="c1_edate"
+      )
+    col_idx += 1
+
+    if double_ceft:
+      with rm_cols[col_idx]:
+        st.markdown("**RM 2: Ceftriaxone Lot 2**")
+        c2_name = st.text_input(
+            "Name (Ceft 2)", "Ceftriaxone Sod. Sterile IP", key="c2_name"
+        )
+        c2_mfg = st.text_input(
+            "Manufacturer (Ceft 2)", "Aurobindo Pharma Limited", key="c2_mfg"
+        )
+        c2_sap = st.text_input(
+            "SAP Lot No. (Ceft 2)", "0000525100", key="c2_sap"
+        )
+        c2_mdate = st.text_input(
+            "Mfg Date (Ceft 2)", "01.06.2026", key="c2_mdate"
+        )
+        c2_edate = st.text_input(
+            "Exp Date (Ceft 2)", "31.05.2029", key="c2_edate"
+        )
+      col_idx += 1
+
+    with rm_cols[col_idx]:
+      st.markdown("**RM: Sulbactam Lot 1**")
+      s1_name = st.text_input(
+          "Name (Sulb 1)", "Sulbactam Sod. Sterile IP", key="s1_name"
+      )
       s1_mfg = st.text_input(
-          "Sulb Lot 1 Manufacturer", "Vartika Chemicals and Pharmaceuticals"
+          "Manufacturer (Sulb 1)",
+          "Vartika Chemicals and Pharmaceuticals",
+          key="s1_mfg",
       )
+      s1_sap = st.text_input(
+          "SAP Lot No. (Sulb 1)", "0000549146", key="s1_sap"
+      )
+      s1_mdate = st.text_input(
+          "Mfg Date (Sulb 1)", "01.10.2026", key="s1_mdate"
+      )
+      s1_edate = st.text_input(
+          "Exp Date (Sulb 1)", "30.09.2029", key="s1_edate"
+      )
+    col_idx += 1
+
+    if double_sulb:
+      with rm_cols[col_idx]:
+        st.markdown("**RM: Sulbactam Lot 2**")
+        s2_name = st.text_input(
+            "Name (Sulb 2)", "Sulbactam Sod. Sterile IP", key="s2_name"
+        )
+        s2_mfg = st.text_input(
+            "Manufacturer (Sulb 2)",
+            "Vartika Chemicals and Pharmaceuticals",
+            key="s2_mfg",
+        )
+        s2_sap = st.text_input(
+            "SAP Lot No. (Sulb 2)", "0000549147", key="s2_sap"
+        )
+        s2_mdate = st.text_input(
+            "Mfg Date (Sulb 2)", "01.10.2026", key="s2_mdate"
+        )
+        s2_edate = st.text_input(
+            "Exp Date (Sulb 2)", "30.09.2029", key="s2_edate"
+        )
 
   rm_list = [{
-      "name": "Ceftriaxone Sod. Sterile IP",
+      "name": c1_name,
       "mfg": c1_mfg,
       "sap": c1_sap,
-      "mfg_date": "",
-      "exp_date": "",
+      "mfg_date": c1_mdate,
+      "exp_date": c1_edate,
       "potency": c1_pot,
       "strength": c_strength,
       "kg": c1_kg,
@@ -577,22 +658,22 @@ else:
   }]
   if double_ceft:
     rm_list.append({
-        "name": "Ceftriaxone Sod. Sterile IP",
-        "mfg": c1_mfg,
-        "sap": "",
-        "mfg_date": "",
-        "exp_date": "",
+        "name": c2_name,
+        "mfg": c2_mfg,
+        "sap": c2_sap,
+        "mfg_date": c2_mdate,
+        "exp_date": c2_edate,
         "potency": c2_pot,
         "strength": c_strength,
         "kg": c2_kg,
         "fill": c2_fill,
     })
   rm_list.append({
-      "name": "Sulbactam Sod. Sterile IP",
+      "name": s1_name,
       "mfg": s1_mfg,
       "sap": s1_sap,
-      "mfg_date": "",
-      "exp_date": "",
+      "mfg_date": s1_mdate,
+      "exp_date": s1_edate,
       "potency": s1_pot,
       "strength": s_strength,
       "kg": s1_kg,
@@ -600,11 +681,11 @@ else:
   })
   if double_sulb:
     rm_list.append({
-        "name": "Sulbactam Sod. Sterile IP",
-        "mfg": "",
-        "sap": "",
-        "mfg_date": "",
-        "exp_date": "",
+        "name": s2_name,
+        "mfg": s2_mfg,
+        "sap": s2_sap,
+        "mfg_date": s2_mdate,
+        "exp_date": s2_edate,
         "potency": s2_pot,
         "strength": s_strength,
         "kg": s2_kg,
