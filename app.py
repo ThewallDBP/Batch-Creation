@@ -9,20 +9,14 @@ from docx.shared import Inches, Pt
 import streamlit as st
 
 st.set_page_config(
-    page_title="Batch Creation Calculator", page_icon="💊", layout="centered"
+    page_title="Batch Creation Calculator", page_icon="💊", layout="wide"
 )
 st.title("💊 Batch Creation Calculation Sheet")
 
 
-# Helper function to truncate to 3 decimal places without rounding
+# Helper: Truncate to 3 decimal places without rounding (for Min/Max Range)
 def truncate_3_decimals(val):
   return float(Decimal(str(val)).quantize(Decimal("0.001"), rounding=ROUND_DOWN))
-
-
-# Helper functions for Word formatting
-def set_cell_background(cell, fill_hex):
-  shading = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
-  cell._tc.get_or_add_tcPr().append(shading)
 
 
 def set_table_borders(table, color="000000", sz="4", val="single"):
@@ -40,15 +34,7 @@ def set_table_borders(table, color="000000", sz="4", val="single"):
   tblPr.append(borders)
 
 
-def generate_word_doc(data):
-  doc = Document()
-  for section in doc.sections:
-    section.top_margin = Inches(0.4)
-    section.bottom_margin = Inches(0.4)
-    section.left_margin = Inches(0.5)
-    section.right_margin = Inches(0.5)
-
-  # Header Title
+def add_sop_header(doc, data, page_text="Page: 1 of 1"):
   p1 = doc.add_paragraph()
   p1.alignment = WD_ALIGN_PARAGRAPH.CENTER
   p1.paragraph_format.space_after = Pt(2)
@@ -63,14 +49,13 @@ def generate_word_doc(data):
   r2.bold = True
   r2.font.size = Pt(11)
 
-  # SOP Header Table
   t_sop = doc.add_table(rows=2, cols=2)
   t_sop.alignment = WD_TABLE_ALIGNMENT.CENTER
   set_table_borders(t_sop)
   t_sop.cell(0, 0).text = f"Ref. SOP No.: {data['sop_no']}"
   t_sop.cell(0, 1).text = f"Format No.: {data['format_no']}"
   t_sop.cell(1, 0).text = f"Effective Date: {data['eff_date']}"
-  t_sop.cell(1, 1).text = "Page: 1 of 1"
+  t_sop.cell(1, 1).text = page_text
   for row in t_sop.rows:
     for cell in row.cells:
       for p in cell.paragraphs:
@@ -88,7 +73,8 @@ def generate_word_doc(data):
   r_date.bold = True
   r_date.font.size = Pt(9.5)
 
-  # Product Details Table
+
+def add_product_table(doc, data):
   t_prod = doc.add_table(rows=6, cols=4)
   t_prod.alignment = WD_TABLE_ALIGNMENT.CENTER
   set_table_borders(t_prod)
@@ -96,14 +82,24 @@ def generate_word_doc(data):
       ("NAME OF PRODUCT", data["product_name"], "", ""),
       ("GENERIC NAME", data["generic_name"], "", ""),
       ("BATCH NUMBER", data["batch_no"], "SHELF LIFE*", data["shelf_life"]),
-      ("STRENGTH IN mg", data["strength_display"], "MFG. DATE", data["mfg_date"]),
+      (
+          "STRENGTH IN mg",
+          data["strength_display"],
+          "MFG. DATE",
+          data["mfg_date"],
+      ),
       (
           "BATCH SIZE in Kg",
           f"{data['total_kg']:.3f}",
           "EXP. DATE",
           data["exp_date"],
       ),
-      ("THEORETICAL VIALS", f"{data['vials']:,}", "MFG. LIC NO.", data["mfg_lic"]),
+      (
+          "THEORETICAL VIALS",
+          f"{data['vials']:,}",
+          "MFG. LIC NO.",
+          data["mfg_lic"],
+      ),
   ]
   for i, (l1, v1, l2, v2) in enumerate(prod_rows):
     t_prod.cell(i, 0).text = l1
@@ -122,6 +118,8 @@ def generate_word_doc(data):
           if c_idx in (0, 2):
             r.bold = True
 
+
+def add_rm_table(doc, rm_list):
   p_rm_hdr = doc.add_paragraph()
   p_rm_hdr.paragraph_format.space_before = Pt(6)
   p_rm_hdr.paragraph_format.space_after = Pt(2)
@@ -129,12 +127,13 @@ def generate_word_doc(data):
   r_rm_hdr.bold = True
   r_rm_hdr.font.size = Pt(9.5)
 
-  # Raw Material Details Table
-  is_blended = data["is_blended"]
-  cols = 3 if is_blended else 2
+  cols = 1 + len(rm_list)
   t_rm = doc.add_table(rows=9, cols=cols)
   t_rm.alignment = WD_TABLE_ALIGNMENT.CENTER
   set_table_borders(t_rm)
+
+  # Use smaller font when 4 RM columns are shown side-by-side on 1 page
+  font_sz = 7.5 if len(rm_list) == 4 else 8.5
 
   rm_labels = [
       "Name",
@@ -142,82 +141,61 @@ def generate_word_doc(data):
       "SAP Batch Number",
       "MFG. DATE",
       "EXP. DATE",
-      "POTENCY IN mcg/mg (As is basis)",
-      "QTY. OF RAW MATERIAL REQUIRED PER VIAL\n= (STRENGTH X 1000) / POTENCY*",
+      "POTENCY IN mcg/mg\n(As is basis)",
+      "QTY. OF RAW MATERIAL\nREQUIRED PER VIAL\n= (STRENGTH X 1000) / POTENCY*",
       "QUANTITY TAKEN in Kg",
       "FILL WEIGHT IN mg",
   ]
-  rm_api1 = [
-      data["api1_name"],
-      data["api1_mfg"],
-      data["api1_sap"],
-      data["api1_mfg_date"],
-      data["api1_exp_date"],
-      f"{data['api1_potency']:.1f}",
-      f"= ({data['api1_strength']:.0f} × 1000) / {data['api1_potency']:.1f}\n= {data['api1_fill']:.3f}",
-      f"{data['api1_kg']:.3f}",
-      f"{data['api1_fill']:.3f}",
-  ]
   for i in range(9):
     t_rm.cell(i, 0).text = rm_labels[i]
-    t_rm.cell(i, 1).text = rm_api1[i]
-    if is_blended:
-      rm_api2 = [
-          data["api2_name"],
-          data["api2_mfg"],
-          data["api2_sap"],
-          data["api2_mfg_date"],
-          data["api2_exp_date"],
-          f"{data['api2_potency']:.1f}",
-          f"= ({data['api2_strength']:.0f} × 1000) / {data['api2_potency']:.1f}\n= {data['api2_fill']:.3f}",
-          f"{data['api2_kg']:.3f}",
-          f"{data['api2_fill']:.3f}",
+    for c_idx, rm in enumerate(rm_list, start=1):
+      vals = [
+          rm["name"],
+          rm["mfg"],
+          rm["sap"],
+          rm["mfg_date"],
+          rm["exp_date"],
+          f"{rm['potency']:.1f}",
+          f"= ({rm['strength']:.0f} × 1000) / {rm['potency']:.1f}\n= {rm['fill']:.3f}",
+          f"{rm['kg']:.3f}",
+          f"{rm['fill']:.3f}",
       ]
-      t_rm.cell(i, 2).text = rm_api2[i]
+      t_rm.cell(i, c_idx).text = vals[i]
     for c_idx in range(cols):
       for p in t_rm.cell(i, c_idx).paragraphs:
         p.paragraph_format.space_after = Pt(2)
         p.paragraph_format.space_before = Pt(2)
         for r in p.runs:
-          r.font.size = Pt(9)
+          r.font.size = Pt(font_sz)
           if c_idx == 0:
             r.bold = True
 
-  doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
-  # Calculation & Range Table
+def add_calc_and_footer(doc, data):
+  doc.add_paragraph().paragraph_format.space_after = Pt(2)
   t_calc = doc.add_table(rows=1, cols=2)
   t_calc.alignment = WD_TABLE_ALIGNMENT.CENTER
   set_table_borders(t_calc)
 
   left_cell = t_calc.cell(0, 0)
-  if data["is_blended"]:
-    calc_kg = data["total_kg"]
-    calc_fill = data["target_fill"]
-  else:
-    calc_kg = data["api1_kg"]
-    calc_fill = data["api1_fill"]
+  right_cell = t_calc.cell(0, 1)
 
-  left_text = (
+  left_cell.text = (
       "CALCULATION FOR THEORETICAL VIALS\n\n"
       "   BATCH SIZE X 1000 X 1000\n"
       "= ----------------------------------\n"
       "           FILL WEIGHT\n\n"
-      f"   {calc_kg:.3f} X 1000 X 1000\n"
+      f"   {data['total_kg']:.3f} X 1000 X 1000\n"
       "= ----------------------------------\n"
-      f"          {calc_fill:.3f}\n\n"
+      f"          {data['target_fill']:.3f}\n\n"
       f"= {data['vials']:,} Vials"
   )
-  left_cell.text = left_text
-
-  right_cell = t_calc.cell(0, 1)
-  right_text = (
+  right_cell.text = (
       f"RANGE = ± {data['range_pct']:.1f} % of theoretical fill weight\n\n"
       f"MIN. WEIGHT  :  {data['min_fill']:.3f} mg\n\n"
       f"FILL WEIGHT  :  {data['target_fill']:.3f} mg\n\n"
       f"MAX. WEIGHT  :  {data['max_fill']:.3f} mg"
   )
-  right_cell.text = right_text
 
   for cell in (left_cell, right_cell):
     for p in cell.paragraphs:
@@ -225,10 +203,9 @@ def generate_word_doc(data):
       for r in p.runs:
         r.font.size = Pt(9.5)
 
-  # Notes
   p_note = doc.add_paragraph()
   p_note.paragraph_format.space_before = Pt(4)
-  p_note.paragraph_format.space_after = Pt(6)
+  p_note.paragraph_format.space_after = Pt(4)
   rn = p_note.add_run(
       "* In case of short expiry of active raw material, the product expiry date"
       " will be the expiry date of active raw material.\n"
@@ -237,7 +214,6 @@ def generate_word_doc(data):
   )
   rn.font.size = Pt(8)
 
-  # Calculation Signatures Table
   t_sig1 = doc.add_table(rows=2, cols=3)
   t_sig1.alignment = WD_TABLE_ALIGNMENT.CENTER
   set_table_borders(t_sig1)
@@ -248,7 +224,7 @@ def generate_word_doc(data):
   ]
   for i, h in enumerate(headers1):
     t_sig1.cell(0, i).text = h
-    t_sig1.cell(1, i).text = "\n\nDate: ____________"
+    t_sig1.cell(1, i).text = "\nDate: ____________"
     for row_idx in (0, 1):
       for p in t_sig1.cell(row_idx, i).paragraphs:
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -259,8 +235,6 @@ def generate_word_doc(data):
             r.bold = True
 
   doc.add_paragraph().paragraph_format.space_after = Pt(2)
-
-  # Master Approval Footer Table
   t_sig2 = doc.add_table(rows=3, cols=4)
   t_sig2.alignment = WD_TABLE_ALIGNMENT.CENTER
   set_table_borders(t_sig2)
@@ -274,7 +248,7 @@ def generate_word_doc(data):
     for c_idx in range(4):
       for p in t_sig2.cell(r_idx, c_idx).paragraphs:
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.space_after = Pt(4)
+        p.paragraph_format.space_after = Pt(3)
         for r in p.runs:
           r.font.size = Pt(8.5)
           if r_idx == 0 or c_idx == 0:
@@ -282,7 +256,7 @@ def generate_word_doc(data):
 
   p_foot = doc.add_paragraph()
   p_foot.alignment = WD_ALIGN_PARAGRAPH.CENTER
-  p_foot.paragraph_format.space_before = Pt(4)
+  p_foot.paragraph_format.space_before = Pt(3)
   rf = p_foot.add_run(
       "ARISTO Laboratories Private Limited. Survey No. 375/3, Kunbar Falia,"
       " Dabhel, Daman, U.T."
@@ -290,14 +264,31 @@ def generate_word_doc(data):
   rf.bold = True
   rf.font.size = Pt(8.5)
 
+
+def generate_word_doc(data, rm_list):
+  doc = Document()
+  for section in doc.sections:
+    section.top_margin = Inches(0.35)
+    section.bottom_margin = Inches(0.35)
+    section.left_margin = Inches(0.4)
+    section.right_margin = Inches(0.4)
+
+  # Single-page layout for all cases (including Case 4 with 4 RM columns)
+  add_sop_header(doc, data, "Page: 1 of 1")
+  add_product_table(doc, data)
+  add_rm_table(doc, rm_list)
+  add_calc_and_footer(doc, data)
+
   buf = io.BytesIO()
   doc.save(buf)
   buf.seek(0)
   return buf
 
 
-# Mode selector
-product_type = st.radio(
+# ============================================================
+# MAIN MODE SELECTION
+# ============================================================
+product_mode = st.radio(
     "Select Product Type:",
     [
         "Single Product (Monocef 1 g)",
@@ -307,29 +298,25 @@ product_type = st.radio(
 )
 st.markdown("---")
 
-if product_type == "Single Product (Monocef 1 g)":
+if product_mode == "Single Product (Monocef 1 g)":
   st.subheader("Monocef 1 g (Ceftriaxone for Injection IP 1 g)")
   col1, col2 = st.columns(2)
   with col1:
-    potency_mcg_mg = st.number_input(
-        "Potency in mcg/mg (As is basis)",
-        min_value=0.1,
-        value=832.0,
-        step=0.1,
-        format="%.1f",
+    potency = st.number_input(
+        "Potency (mcg/mg)", min_value=0.1, value=832.0, step=0.1, format="%.1f"
     )
-    strength_mg = st.number_input(
-        "Strength in mg (Label Claim)", min_value=1.0, value=1000.0, step=10.0
+    strength = st.number_input(
+        "Strength (mg)", min_value=1.0, value=1000.0, step=10.0
     )
   with col2:
-    batch_size_kg = st.number_input(
-        "Quantity Taken in Kg",
+    kg_taken = st.number_input(
+        "Quantity Taken (Kg)",
         min_value=0.001,
         value=149.962,
         step=0.001,
         format="%.3f",
     )
-    range_percent = st.number_input(
+    range_pct = st.number_input(
         "Fill Weight Range (± %)",
         min_value=0.0,
         value=2.0,
@@ -337,28 +324,16 @@ if product_type == "Single Product (Monocef 1 g)":
         format="%.1f",
     )
 
-  fill_weight_mg = round((strength_mg * 1000) / potency_mcg_mg, 3)
-  exact_vials = (batch_size_kg * 1000 * 1000) / fill_weight_mg
-  theoretical_vials = round(exact_vials)
+  fill_mg = round((strength * 1000) / potency, 3)
+  vials = round((kg_taken * 1_000_000) / fill_mg)
+  min_fill = truncate_3_decimals(fill_mg * (1 - range_pct / 100))
+  max_fill = truncate_3_decimals(fill_mg * (1 + range_pct / 100))
 
-  # Truncate to 3 decimal places without rounding for Min & Max fill weight range
-  min_weight_mg = truncate_3_decimals(
-      fill_weight_mg * (1 - (range_percent / 100))
-  )
-  max_weight_mg = truncate_3_decimals(
-      fill_weight_mg * (1 + (range_percent / 100))
-  )
-
-  st.markdown("---")
-  st.subheader("Calculation Results")
-  res1, res2 = st.columns(2)
-  with res1:
-    st.metric("Fill Weight per Vial", f"{fill_weight_mg:.3f} mg")
-    st.metric("Min. Fill Weight", f"{min_weight_mg:.3f} mg")
-  with res2:
-    st.metric("Theoretical Vials (Rounded)", f"{theoretical_vials:,} Vials")
-    st.metric("Max. Fill Weight", f"{max_weight_mg:.3f} mg")
-  st.caption(f"Exact unrounded vials: {exact_vials:,.2f}")
+  c1, c2, c3, c4 = st.columns(4)
+  c1.metric("Fill Weight / Vial", f"{fill_mg:.3f} mg")
+  c2.metric("Theoretical Vials", f"{vials:,} Vials")
+  c3.metric("Min. Fill Wt (Truncated)", f"{min_fill:.3f} mg")
+  c4.metric("Max. Fill Wt (Truncated)", f"{max_fill:.3f} mg")
 
   with st.expander("📄 Header & Raw Material Details for Word Sheet"):
     h1, h2 = st.columns(2)
@@ -368,15 +343,26 @@ if product_type == "Single Product (Monocef 1 g)":
       mfg_date = st.text_input("Product Mfg Date", "NOV. 2026")
       exp_date = st.text_input("Product Exp Date", "FEB. 2029")
       shelf_life = st.text_input("Shelf Life", "28 Months")
+      mfg_lic = st.text_input("Mfg. Lic No.", "DD/L/826")
     with h2:
-      api1_name = st.text_input("Raw Material Name", "Ceftriaxone Sod. Sterile IP")
-      api1_mfg = st.text_input("Manufacturer Name", "Aurobindo Pharma Limited")
-      api1_sap = st.text_input("SAP Batch Number", "0000512840")
-      api1_mfg_date = st.text_input("RM Mfg Date", "01.03.2026")
-      api1_exp_date = st.text_input("RM Exp Date", "28.02.2029")
+      rm1_name = st.text_input("RM Name", "Ceftriaxone Sod. Sterile IP")
+      rm1_mfg = st.text_input("Manufacturer", "Aurobindo Pharma Limited")
+      rm1_sap = st.text_input("SAP Batch No.", "0000512840")
+      rm1_mdate = st.text_input("RM Mfg Date", "01.03.2026")
+      rm1_edate = st.text_input("RM Exp Date", "28.02.2029")
 
+  rm_list = [{
+      "name": rm1_name,
+      "mfg": rm1_mfg,
+      "sap": rm1_sap,
+      "mfg_date": rm1_mdate,
+      "exp_date": rm1_edate,
+      "potency": potency,
+      "strength": strength,
+      "kg": kg_taken,
+      "fill": fill_mg,
+  }]
   word_data = {
-      "is_blended": False,
       "sop_no": "A/DL/QA/027",
       "format_no": "F/A/DL/QA/027/01-09",
       "eff_date": "25.09.2026",
@@ -385,69 +371,89 @@ if product_type == "Single Product (Monocef 1 g)":
       "generic_name": "Ceftriaxone for Injection IP 1 g",
       "batch_no": batch_no,
       "shelf_life": shelf_life,
-      "strength_display": f"{strength_mg:.0f}",
+      "strength_display": f"{strength:.0f}",
       "mfg_date": mfg_date,
       "exp_date": exp_date,
-      "mfg_lic": "DD/L/826",
-      "total_kg": batch_size_kg,
-      "vials": theoretical_vials,
-      "api1_name": api1_name,
-      "api1_mfg": api1_mfg,
-      "api1_sap": api1_sap,
-      "api1_mfg_date": api1_mfg_date,
-      "api1_exp_date": api1_exp_date,
-      "api1_potency": potency_mcg_mg,
-      "api1_strength": strength_mg,
-      "api1_kg": batch_size_kg,
-      "api1_fill": fill_weight_mg,
-      "range_pct": range_percent,
-      "min_fill": min_weight_mg,
-      "target_fill": fill_weight_mg,
-      "max_fill": max_weight_mg,
+      "mfg_lic": mfg_lic,
+      "total_kg": kg_taken,
+      "vials": vials,
+      "range_pct": range_pct,
+      "min_fill": min_fill,
+      "target_fill": fill_mg,
+      "max_fill": max_fill,
   }
-  doc_buf = generate_word_doc(word_data)
+  doc_buf = generate_word_doc(word_data, rm_list)
   st.download_button(
-      label="📥 Download Word Sheet (.docx)",
-      data=doc_buf,
-      file_name=f"Batch_Calculation_{batch_no}.docx",
-      mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "📥 Download Word Sheet (.docx)",
+      doc_buf,
+      f"Batch_Calculation_{batch_no}.docx",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   )
 
 else:
-  st.subheader("Ceftriaxone 1000 mg + Sulbactam 500 mg (Blended 2:1)")
-  col1, col2 = st.columns(2)
-  with col1:
-    st.markdown("**1. Ceftriaxone Sodium (Main API)**")
-    ceft_potency = st.number_input(
-        "Ceftriaxone Potency (mcg/mg)",
-        min_value=0.1,
-        value=832.0,
+  st.subheader("Monocef-SB 1.5 g (Ceftriaxone 1000 mg + Sulbactam 500 mg)")
+  case_sel = st.selectbox(
+      "Select Blended Batch Case:",
+      [
+          "CASE 1: Single Ceftriaxone + Single Sulbactam",
+          "CASE 2: Single Ceftriaxone + Double Sulbactam",
+          "CASE 3: Double Ceftriaxone + Single Sulbactam",
+          "CASE 4: Double Ceftriaxone + Double Sulbactam",
+      ],
+  )
+  double_ceft = case_sel.startswith("CASE 3") or case_sel.startswith("CASE 4")
+  double_sulb = case_sel.startswith("CASE 2") or case_sel.startswith("CASE 4")
+
+  st.markdown("---")
+  col_c, col_s = st.columns(2)
+
+  # ---- CEFTRIAXONE INPUTS ----
+  with col_c:
+    st.markdown("### 1. Ceftriaxone Sodium (Main API — 1000 mg)")
+    c_strength = st.number_input(
+        "Ceftriaxone Strength (mg)", value=1000.0, step=10.0
+    )
+    c1_pot = st.number_input(
+        "Ceftriaxone Lot 1 Potency (mcg/mg)",
+        value=841.1 if double_ceft else 846.0,
         step=0.1,
         format="%.1f",
     )
-    ceft_kg = st.number_input(
-        "Ceftriaxone Qty Taken (Kg)",
-        min_value=0.001,
-        value=149.962,
+    c1_kg = st.number_input(
+        "Ceftriaxone Lot 1 Qty (Kg)",
+        value=39.972 if double_ceft else 69.986,
         step=0.001,
         format="%.3f",
     )
-    ceft_strength = st.number_input(
-        "Ceftriaxone Label Claim (mg)", min_value=1.0, value=1000.0, step=10.0
+    c1_fill = round((c_strength * 1000) / c1_pot, 3)
+    c1_vials = round((c1_kg * 1_000_000) / c1_fill)
+
+    if double_ceft:
+      st.markdown("**Ceftriaxone Lot 2**")
+      c2_pot = st.number_input(
+          "Ceftriaxone Lot 2 Potency (mcg/mg)",
+          value=838.4,
+          step=0.1,
+          format="%.1f",
+      )
+      c2_kg = st.number_input(
+          "Ceftriaxone Lot 2 Qty (Kg)", value=29.984, step=0.001, format="%.3f"
+      )
+      c2_fill = round((c_strength * 1000) / c2_pot, 3)
+      c2_vials = round((c2_kg * 1_000_000) / c2_fill)
+      total_vials = c1_vials + c2_vials
+      total_ceft_kg = round(c1_kg + c2_kg, 3)
+    else:
+      total_vials = c1_vials
+      total_ceft_kg = c1_kg
+
+  # ---- SULBACTAM INPUTS ----
+  with col_s:
+    st.markdown("### 2. Sulbactam Sodium (Second API — 500 mg)")
+    s_strength = st.number_input(
+        "Sulbactam Strength (mg)", value=500.0, step=10.0
     )
-  with col2:
-    st.markdown("**2. Sulbactam Sodium (Second API)**")
-    sulb_potency = st.number_input(
-        "Sulbactam Potency (mcg/mg)",
-        min_value=0.1,
-        value=910.0,
-        step=0.1,
-        format="%.1f",
-    )
-    sulb_strength = st.number_input(
-        "Sulbactam Label Claim (mg)", min_value=1.0, value=500.0, step=10.0
-    )
-    range_percent = st.number_input(
+    range_pct = st.number_input(
         "Final Fill Weight Range (± %)",
         min_value=0.0,
         value=2.0,
@@ -455,101 +461,180 @@ else:
         format="%.1f",
     )
 
-  ceft_fill_mg = round((ceft_strength * 1000) / ceft_potency, 3)
-  exact_vials = (ceft_kg * 1000 * 1000) / ceft_fill_mg
-  total_vials = round(exact_vials)
-  sulb_fill_mg = round((sulb_strength * 1000) / sulb_potency, 3)
-  sulb_kg = round((total_vials * sulb_fill_mg) / (1000 * 1000), 3)
-  total_weight_kg = round(ceft_kg + sulb_kg, 3)
-  final_fill_mg = round((total_weight_kg * 1000 * 1000) / total_vials, 3)
+    if double_sulb:
+      st.markdown("**Sulbactam Lot 1 (Fixed Partial Qty)**")
+      s1_pot = st.number_input(
+          "Sulbactam Lot 1 Potency (mcg/mg)",
+          value=891.6 if double_ceft else 893.4,
+          step=0.1,
+          format="%.1f",
+      )
+      s1_kg = st.number_input(
+          "Sulbactam Lot 1 Qty Taken (Kg)",
+          value=24.319 if double_ceft else 14.451,
+          step=0.001,
+          format="%.3f",
+      )
+      s1_fill = round((s_strength * 1000) / s1_pot, 3)
+      s1_vials = round((s1_kg * 1_000_000) / s1_fill)
+      rem_vials = total_vials - s1_vials
 
-  # Truncate to 3 decimal places without rounding for Min & Max fill weight range
-  min_fill_mg = truncate_3_decimals(final_fill_mg * (1 - (range_percent / 100)))
-  max_fill_mg = truncate_3_decimals(final_fill_mg * (1 + (range_percent / 100)))
+      st.markdown("**Sulbactam Lot 2 (Balance Qty Calculated)**")
+      s2_pot = st.number_input(
+          "Sulbactam Lot 2 Potency (mcg/mg)",
+          value=890.1 if double_ceft else 893.2,
+          step=0.1,
+          format="%.1f",
+      )
+      s2_fill = round((s_strength * 1000) / s2_pot, 3)
+      s2_kg = round((rem_vials * s2_fill) / 1_000_000, 3)
+      total_sulb_kg = round(s1_kg + s2_kg, 3)
+    else:
+      s1_pot = st.number_input(
+          "Sulbactam Potency (mcg/mg)", value=893.4, step=0.1, format="%.1f"
+      )
+      s1_fill = round((s_strength * 1000) / s1_pot, 3)
+      s1_kg = round((total_vials * s1_fill) / 1_000_000, 3)
+      s1_vials = total_vials
+      rem_vials = 0
+      total_sulb_kg = s1_kg
+
+  # ---- FINAL COMBINED CALCULATIONS ----
+  total_kg = round(total_ceft_kg + total_sulb_kg, 3)
+  final_fill_mg = round((total_kg * 1_000_000) / total_vials, 3)
+  min_fill = truncate_3_decimals(final_fill_mg * (1 - range_pct / 100))
+  max_fill = truncate_3_decimals(final_fill_mg * (1 + range_pct / 100))
 
   st.markdown("---")
   st.subheader("Step-by-Step Calculation Results")
-  r1, r2, r3 = st.columns(3)
-  with r1:
-    st.metric("Ceftriaxone Fill Wt", f"{ceft_fill_mg:.3f} mg")
-    st.metric("Sulbactam Fill Wt", f"{sulb_fill_mg:.3f} mg")
-  with r2:
-    st.metric("Theoretical Vials", f"{total_vials:,} Vials")
-    st.metric("Sulbactam Qty Req.", f"{sulb_kg:.3f} Kg")
-  with r3:
-    st.metric("Total Blend Weight", f"{total_weight_kg:.3f} Kg")
-    st.metric("Final Fill Weight / Vial", f"{final_fill_mg:.3f} mg")
+  r1, r2, r3, r4 = st.columns(4)
+  r1.metric(
+      "Ceft. Lot 1", f"{c1_fill:.3f} mg", f"{c1_vials:,} vials ({c1_kg:.3f} kg)"
+  )
+  if double_ceft:
+    r2.metric(
+        "Ceft. Lot 2",
+        f"{c2_fill:.3f} mg",
+        f"{c2_vials:,} vials ({c2_kg:.3f} kg)",
+    )
+  else:
+    r2.metric("Total Vials", f"{total_vials:,} Vials")
+  r3.metric(
+      "Sulb. Lot 1", f"{s1_fill:.3f} mg", f"{s1_vials:,} vials ({s1_kg:.3f} kg)"
+  )
+  if double_sulb:
+    r4.metric(
+        "Sulb. Lot 2 (Balance)",
+        f"{s2_fill:.3f} mg",
+        f"{rem_vials:,} vials ({s2_kg:.3f} kg)",
+    )
+  else:
+    r4.metric("Total Sulb. Qty", f"{total_sulb_kg:.3f} Kg")
 
-  st.markdown("---")
-  st.subheader(f"Final Fill Weight Range (± {range_percent}%)")
-  rng1, rng2, rng3 = st.columns(3)
-  rng1.metric("Min. Fill Weight", f"{min_fill_mg:.3f} mg")
-  rng2.metric("Target Fill Weight", f"{final_fill_mg:.3f} mg")
-  rng3.metric("Max. Fill Weight", f"{max_fill_mg:.3f} mg")
+  f1, f2, f3, f4, f5 = st.columns(5)
+  f1.metric("Total Theoretical Vials", f"{total_vials:,}")
+  f2.metric("Total Batch Size", f"{total_kg:.3f} Kg")
+  f3.metric("Final Fill Weight", f"{final_fill_mg:.3f} mg")
+  f4.metric(f"Min. Wt (−{range_pct}%)", f"{min_fill:.3f} mg")
+  f5.metric(f"Max. Wt (+{range_pct}%)", f"{max_fill:.3f} mg")
 
+  if double_sulb and rem_vials < 0:
+    st.error(
+        f"⚠️ Sulbactam Lot 1 covers {s1_vials:,} vials, which exceeds Total"
+        f" Ceftriaxone vials ({total_vials:,}). Reduce Sulbactam Lot 1 Qty."
+    )
+
+  # ---- WORD EXPORT DETAILS ----
   with st.expander("📄 Header & Raw Material Details for Word Sheet"):
     h1, h2 = st.columns(2)
     with h1:
-      doc_date = st.text_input("Document Date", "28.11.2026")
-      batch_no = st.text_input("Batch Number", "DCL260137")
-      mfg_date = st.text_input("Product Mfg Date", "NOV. 2026")
-      exp_date = st.text_input("Product Exp Date", "FEB. 2029")
-      shelf_life = st.text_input("Shelf Life", "28 Months")
-      api1_name = st.text_input("API 1 Name", "Ceftriaxone Sod. Sterile IP")
-      api1_mfg = st.text_input("API 1 Manufacturer", "Aurobindo Pharma Limited")
-      api1_sap = st.text_input("API 1 SAP Batch", "0000512840")
-      api1_mfg_date = st.text_input("API 1 Mfg Date", "01.03.2026")
-      api1_exp_date = st.text_input("API 1 Exp Date", "28.02.2029")
+      doc_date = st.text_input("Document Date", "02.12.2026")
+      batch_no = st.text_input("Batch Number", "DLM260523")
+      mfg_date = st.text_input("Product Mfg Date", "DEC. 2026")
+      exp_date = st.text_input("Product Exp Date", "NOV. 2028")
+      shelf_life = st.text_input("Shelf Life", "24 Months")
+      mfg_lic = st.text_input("Mfg. Lic No.", "DD/217")
     with h2:
-      api2_name = st.text_input("API 2 Name", "Sulbactam Sod. Sterile IP")
-      api2_mfg = st.text_input("API 2 Manufacturer", "")
-      api2_sap = st.text_input("API 2 SAP Batch", "")
-      api2_mfg_date = st.text_input("API 2 Mfg Date", "")
-      api2_exp_date = st.text_input("API 2 Exp Date", "")
+      c1_sap = st.text_input("Ceft Lot 1 SAP Batch", "0000525098")
+      c1_mfg = st.text_input(
+          "Ceft Lot 1 Manufacturer", "Aurobindo Pharma Limited"
+      )
+      s1_sap = st.text_input("Sulb Lot 1 SAP Batch", "0000549146")
+      s1_mfg = st.text_input(
+          "Sulb Lot 1 Manufacturer", "Vartika Chemicals and Pharmaceuticals"
+      )
+
+  rm_list = [{
+      "name": "Ceftriaxone Sod. Sterile IP",
+      "mfg": c1_mfg,
+      "sap": c1_sap,
+      "mfg_date": "",
+      "exp_date": "",
+      "potency": c1_pot,
+      "strength": c_strength,
+      "kg": c1_kg,
+      "fill": c1_fill,
+  }]
+  if double_ceft:
+    rm_list.append({
+        "name": "Ceftriaxone Sod. Sterile IP",
+        "mfg": c1_mfg,
+        "sap": "",
+        "mfg_date": "",
+        "exp_date": "",
+        "potency": c2_pot,
+        "strength": c_strength,
+        "kg": c2_kg,
+        "fill": c2_fill,
+    })
+  rm_list.append({
+      "name": "Sulbactam Sod. Sterile IP",
+      "mfg": s1_mfg,
+      "sap": s1_sap,
+      "mfg_date": "",
+      "exp_date": "",
+      "potency": s1_pot,
+      "strength": s_strength,
+      "kg": s1_kg,
+      "fill": s1_fill,
+  })
+  if double_sulb:
+    rm_list.append({
+        "name": "Sulbactam Sod. Sterile IP",
+        "mfg": "",
+        "sap": "",
+        "mfg_date": "",
+        "exp_date": "",
+        "potency": s2_pot,
+        "strength": s_strength,
+        "kg": s2_kg,
+        "fill": s2_fill,
+    })
 
   word_data = {
-      "is_blended": True,
       "sop_no": "A/DL/QA/027",
       "format_no": "F/A/DL/QA/027/01-09",
       "eff_date": "25.09.2026",
       "doc_date": doc_date,
-      "product_name": "Ceftriaxone + Sulbactam 1.5 g",
-      "generic_name": "Ceftriaxone & Sulbactam for Injection IP 1.5 g",
+      "product_name": "Monocef-SB 1.5 g",
+      "generic_name": "Ceftriaxone and Sulbactam for Injection IP",
       "batch_no": batch_no,
       "shelf_life": shelf_life,
-      "strength_display": f"{ceft_strength:.0f} + {sulb_strength:.0f}",
+      "strength_display": f"{c_strength + s_strength:.0f}",
       "mfg_date": mfg_date,
       "exp_date": exp_date,
-      "mfg_lic": "DD/L/826",
-      "total_kg": total_weight_kg,
+      "mfg_lic": mfg_lic,
+      "total_kg": total_kg,
       "vials": total_vials,
-      "api1_name": api1_name,
-      "api1_mfg": api1_mfg,
-      "api1_sap": api1_sap,
-      "api1_mfg_date": api1_mfg_date,
-      "api1_exp_date": api1_exp_date,
-      "api1_potency": ceft_potency,
-      "api1_strength": ceft_strength,
-      "api1_kg": ceft_kg,
-      "api1_fill": ceft_fill_mg,
-      "api2_name": api2_name,
-      "api2_mfg": api2_mfg,
-      "api2_sap": api2_sap,
-      "api2_mfg_date": api2_mfg_date,
-      "api2_exp_date": api2_exp_date,
-      "api2_potency": sulb_potency,
-      "api2_strength": sulb_strength,
-      "api2_kg": sulb_kg,
-      "api2_fill": sulb_fill_mg,
-      "range_pct": range_percent,
-      "min_fill": min_fill_mg,
+      "range_pct": range_pct,
+      "min_fill": min_fill,
       "target_fill": final_fill_mg,
-      "max_fill": max_fill_mg,
+      "max_fill": max_fill,
   }
-  doc_buf = generate_word_doc(word_data)
+  doc_buf = generate_word_doc(word_data, rm_list)
   st.download_button(
-      label="📥 Download Word Sheet (.docx)",
-      data=doc_buf,
-      file_name=f"Batch_Calculation_Blended_{batch_no}.docx",
-      mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "📥 Download Word Sheet (.docx)",
+      doc_buf,
+      f"Batch_Calculation_{batch_no}.docx",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   )
